@@ -1,0 +1,94 @@
+import assert = require('node:assert/strict');
+import * as vscode from 'vscode';
+import { SvgDecorationProvider } from '../../src/SvgDecorationProvider';
+
+const originalSvg = [
+  '<svg xmlns="http://www.w3.org/2000/svg">',
+  '  <g id="diagram">',
+  '    <g id="stage">',
+  '      <rect id="start" />',
+  '      <text>开始</text>',
+  '    </g>',
+  '  </g>',
+  '</svg>',
+].join('\n');
+
+async function outline(uri: vscode.Uri): Promise<vscode.DocumentSymbol[]> {
+  return await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+    'vscode.executeDocumentSymbolProvider', uri,
+  ) ?? [];
+}
+
+async function replaceBuffer(document: vscode.TextDocument, content: string): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  const range = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+  edit.replace(document.uri, range, content);
+  assert.ok(await vscode.workspace.applyEdit(edit), 'VS Code accepted the workspace edit');
+}
+
+export async function run(): Promise<void> {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder, 'isolated test workspace is open');
+  assert.deepEqual(await vscode.workspace.fs.readDirectory(folder.uri), [], 'test workspace must start empty');
+  const svg = vscode.Uri.joinPath(folder.uri, 'outline.svg');
+  const txt = vscode.Uri.joinPath(folder.uri, 'notes.txt');
+  const directory = vscode.Uri.joinPath(folder.uri, 'folder.svg');
+  const originalBytes = Buffer.from(originalSvg, 'utf8');
+  await vscode.workspace.fs.writeFile(svg, originalBytes);
+  await vscode.workspace.fs.writeFile(txt, originalBytes);
+  await vscode.workspace.fs.createDirectory(directory);
+
+  const document = await vscode.workspace.openTextDocument(svg);
+  await vscode.window.showTextDocument(document);
+  const extension = vscode.extensions.getExtension('fudan-lab.lab-svg-tools');
+  assert.ok(extension, 'development extension is installed');
+  await extension.activate();
+  const decorations = new SvgDecorationProvider();
+  const names = async () => (await vscode.workspace.fs.readDirectory(folder.uri)).map(([name]) => name).sort();
+  const entries = await names();
+  try {
+    assert.equal((await decorations.provideFileDecoration(svg))?.badge, '[]');
+    assert.equal(await decorations.provideFileDecoration(txt), undefined);
+    assert.equal(await decorations.provideFileDecoration(directory), undefined);
+    assert.equal(await decorations.provideFileDecoration(vscode.Uri.joinPath(folder.uri, 'missing.svg')), undefined);
+  } finally {
+    decorations.dispose();
+  }
+  assert.deepEqual(await names(), entries);
+  assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(svg)), originalBytes);
+  console.log('PASS file badges: SVG, ordinary file, .svg directory, names and bytes preserved');
+
+  const roots = await outline(svg);
+  assert.deepEqual(roots.map(symbol => symbol.name), ['svg']);
+  const root = roots[0]!;
+  assert.deepEqual(root.children.map(symbol => symbol.name), ['g#diagram']);
+  const group = root.children[0]!;
+  assert.deepEqual(group.children.map(symbol => symbol.name), ['g#stage']);
+  const stage = group.children[0]!;
+  assert.deepEqual(stage.children.map(symbol => symbol.name), ['rect#start', 'text']);
+  assert.equal(document.getText(root.range), originalSvg);
+  const rect = stage.children[0]!;
+  assert.equal(rect.selectionRange.start.line, 3);
+  assert.equal(document.getText(rect.selectionRange), 'rect');
+  assert.equal(document.getText(rect.range), '<rect id="start" />');
+  console.log('PASS native symbols: nested groups, no-id leaf, element and selection ranges');
+
+  await replaceBuffer(document, originalSvg.replace('id="start"', 'id="edited"'));
+  assert.ok(document.isDirty, 'new id is still unsaved');
+  const edited = (await outline(svg))[0]?.children[0]?.children[0]?.children[0];
+  assert.equal(edited?.name, 'rect#edited');
+  assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(svg)), originalBytes);
+  console.log('PASS native symbols: unsaved edit updates outline before disk changes');
+
+  await replaceBuffer(document, '<svg><g');
+  assert.deepEqual(await outline(svg), []);
+  await replaceBuffer(document, '<svg><circle id="restored"/></svg>');
+  const recovered = (await outline(svg))[0];
+  assert.equal(recovered?.name, 'svg');
+  assert.deepEqual(recovered.children.map(symbol => symbol.name), ['circle#restored']);
+  console.log('PASS native symbols: incomplete XML clears outline, repaired buffer recovers');
+
+  await vscode.workspace.openTextDocument(txt);
+  assert.deepEqual(await outline(txt), []);
+  console.log('PASS native symbols: SVG-looking text in a .txt file gets no SVG outline');
+}

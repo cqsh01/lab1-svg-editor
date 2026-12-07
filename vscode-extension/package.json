@@ -19,7 +19,8 @@
   "scripts": {
     "compile": "tsc -p .",
     "test": "npm run compile && node --test dist/test/parseOutline.test.js",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm run compile",
+    "test:host": "npm run compile && node test/runHost.cjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
