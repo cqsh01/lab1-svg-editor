@@ -1,5 +1,7 @@
 # Lab 1 · SVG 编辑器技术文档
 
+Phase 2 第一部分的运行步骤、示例、截图与设计分析见 [SVG Explorer & Outline 插件实践](../vscode-extension/README.md)。
+
 仓库：[cqsh01/fudan-lab1-svg-editor](https://github.com/cqsh01/fudan-lab1-svg-editor)（公开）。当前版本 **0.3.0**；本轮修订日期 **2026-10-30**。原始要求保留在 `phase_cli_1.md`。教授与助教可直接通过仓库地址访问 `final` 标签及本文档。
 
 本次 Lab1 对应已发布的 Phase 1 CLI 要求。0.2.0 在原有六种图元和全部编辑命令之上，增加安装入口、未保存保护与恢复、只读预览。设计目标是让使用者可以独立启动、确认修改结果，并在操作失误或进程中断后找回已备份内容。它没有增加鼠标编辑或插件系统。0.2.1 修复原生 Windows 路径与文本转义混用的问题，并补充真实 CMD 入口验收。

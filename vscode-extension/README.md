@@ -1,0 +1,91 @@
+# SVG Explorer & Outline · VS Code 插件实践
+
+在 Explorer 查看 SVG 文件标记，在原生 Outline 展开 SVG 元素并点击跳转到源码。示例工作区包含 `example.svg`、普通文件 `notes.txt` 和一个特意命名为 `folder.svg` 的目录。
+
+## 运行示例
+
+1. 安装桌面版 VS Code 1.90 或更高版本和 Node.js 22。在仓库根目录执行以下命令。
+
+   ```sh
+   cd vscode-extension
+   npm ci
+   npm run compile
+   ```
+
+2. 在 VS Code 中用“文件 → 打开文件夹”打开 **`vscode-extension` 本身**。按 F5，选择“运行 SVG 扩展”。打开的扩展开发宿主会自动载入 `examples/demo`。
+3. 查看 Explorer 中的 `example.svg`。右侧有 `[]`，旁边的 `notes.txt` 和 `folder.svg` 的标记位为空。若本机隐藏了全部文件标记，可在设置中开启 `explorer.decorations.badges`。
+4. 打开 `example.svg`。示例工作区已为 `*.svg` 选择内置文本编辑器，这项设置只在该示例中生效。在其他工作区若 SVG 被关联到图片预览，可用“重新打开编辑器的方式… → 配置默认编辑器 → 文本编辑器”。展开侧栏的“大纲 / Outline”，点击 `svg → g#flow → rect#start`，编辑器跳到第 3 行。展开 `g#labels`，其下的无 id 元素显示为 `text`。
+5. 在编辑器里把 `id="start"` 改成 `id="finish"`，等待大纲显示 `rect#finish`。暂时删去 `</svg>` 的右尖括号，大纲会清空。补回后，同一窗口可继续导航。这两步可在未保存的缓冲区中完成。
+
+## 运行证据
+
+**文件标记。** 同一目录中的 SVG 文件、普通文件和带 `.svg` 后缀的目录可直接对照。
+
+![扩展开发宿主中的文件列表，只有 example.svg 带方括号标记](docs/images/svg-badge.png)
+
+**大纲定位。** 示例将具名矩形放在第 3 行，另一层分组包含无 id 的文本元素。
+
+![在 VS Code 原生大纲中点击 rect#start，编辑器定位到示例第 3 行](docs/images/svg-outline.png)
+
+**未保存编辑与异常输入。** 在同一扩展开发宿主对示例做了以下操作，最终撤销回到原始文件。
+
+| 编辑器操作 | 实际看到的大纲 |
+| --- | --- |
+| 将第 3 行 id 从 `start` 改为 `draft`，保留未保存状态 | 节点更新为 `rect#draft`，Explorer 提示有 1 个未保存文件 |
+| 删除第 8 行闭合标签 `</svg>` 的右尖括号 | Outline 提示 `No symbols found` |
+| 撤销一次修复 XML，再撤销一次还原 id | 首次撤销后 `rect#draft` 和无 id 的 `text` 重新出现，第二次撤销后显示 `rect#start`，未保存标记消失 |
+
+## 注册、调用与设计模式
+
+扩展入口 `activate(context)` 创建两个提供器。VS Code 拥有文件列表、编辑器、Outline 视图和点击导航，扩展提供标记、符号层级和位置。注册返回的句柄交给 `context.subscriptions` 管理。[扩展入口](src/extension.ts)
+
+| 宿主何时调用 | 插件返回什么 | 如何影响界面 |
+| --- | --- | --- |
+| Explorer 需要某个 URI 的文件装饰时，调用注册的 `FileDecorationProvider` | `SvgDecorationProvider` 先检查后缀，再通过 `workspace.fs.stat` 确认类型。文件返回带 `[]` 的 `FileDecoration`，其他情况返回 `undefined` | VS Code 把标记附加到该行。文件系统监听器在创建或删除时通知宿主重新查询。整个过程只读文件元信息。 |
+| VS Code 为匹配 SVG 文件名的文本请求符号时，调用注册的 `DocumentSymbolProvider` | `SvgOutlineProvider` 读取 `TextDocument.getText()`。解析器保留开始和结束偏移、原文中的标签名及可选 id，提供器据此生成嵌套的 `DocumentSymbol` | `children` 决定层级，`range` 覆盖整个元素，`selectionRange` 覆盖开始标签名，供宿主导航。XML 暂时不完整时返回空数组；下一次请求重新解析当前文本。 |
+
+**Decorator。** 这里的“装饰”体现为给已有文件行附加显示信息。经典 Decorator 通常与被包装的组件实现同一接口，持有组件并转发调用。本扩展实现的是宿主定义的提供器接口，持有变更通知器和监听器；文件行对象一直由 Explorer 管理，组合标记与行也发生在宿主。检查代码时可以沿着“注册提供器 → 查询 URI → 返回标记”这条调用链看出差别。[文件标记提供器](src/SvgDecorationProvider.ts)
+
+**Adapter。** 大纲的目标接口是 VS Code 的 `DocumentSymbolProvider`，已有服务是 `SvgOutlineParser`。提供器组合解析器，把解析器返回的 UTF-16 偏移通过 `document.positionAt` 转为 `Position` 和 `Range`，再将元素及其子节点转换为宿主认识的符号。文件装饰提供器也将文件系统的类型信息映射为 Explorer 的显示约定；`FileDecoration` 是这次查询的结果对象。[大纲提供器](src/SvgOutlineProvider.ts) · [解析器](src/SvgOutlineParser.ts)
+
+## Phase 1 复用评估
+
+对照本仓库的 `final`（`3144686`）检查了三个具体位置。扩展有独立的包和测试，可以随小组的目录安排迁移。
+
+| Phase 1 模块 | 本次取舍与依据 |
+| --- | --- |
+| [SvgCodec](../src/infrastructure/SvgCodec.ts) | CLI 读入无 id 图形会生成 `rect1` 等 id，且解码后的图形对象缺少源码范围。Outline 要展示原文并点击定位，所以从当前编辑缓冲区解析 XML，保留真实偏移。 |
+| [Shape](../src/domain/Shape.ts) 和 [Group](../src/domain/Group.ts) | CLI 模型封装可编辑图形、样式和标识符。大纲只需读取层级，还要接受 CLI 图形集合之外的元素，例如 `path`。保留子节点按文档顺序组织的设计，扩展的节点只记录生成符号所需的信息。 |
+| [DocumentFormatter](../src/application/DocumentFormatter.ts) | 复用按 `children` 顺序递归访问的思路。CLI 的实现输出带缩进线条的字符串；大纲需要每个元素各自的范围和嵌套对象，因此转换逻辑放在 `SvgOutlineProvider` 中。 |
+
+## 验证与 AI 协作记录
+
+**原生行为观察。** 实现前在 VS Code 1.105.1 的临时配置中打开 Markdown，Outline 展示三级标题；点击最深的 `Sample` 后状态栏显示第 7 行第 1 列。再用干净配置打开示例 SVG，编辑器将它识别为 XML，Outline 提示找不到符号，Explorer 三个条目都没有方括号标记。这两项作为启用扩展前的对照。
+
+| 检查和修正 | 复核方式 |
+| --- | --- |
+| 讨论过直接复用 Phase 1 的 SVG 解码。读源码发现解码会自动补 id，并丢失跳转需要的源码范围，最终改为从当前缓冲区建树。 | 用无 id 的 `text`、未保存的 id 修改，以及包含换行和 emoji 的文本检查名称和位置。 |
+| 仅凭文件名后缀无法区分文件与同名目录。标记实现增加文件类型判断，示例加入 `folder.svg` 目录。 | 在 Explorer 同屏对照，并在真实扩展宿主内创建临时文件和目录，检查标记返回值与文件内容。 |
+| 初版纯测试直接访问数组第一项，在开启 `noUncheckedIndexedAccess` 时编译失败。补上存在性断言后，测试同时检查节点是否存在和其实际内容。 | 执行严格 TypeScript 编译，再运行解析器用例。 |
+
+实机还发现，将 SVG 临时切换成文本编辑器后，点击大纲有时会重新打开默认图片预览。将文本编辑器设为示例工作区的 SVG 默认编辑器后，再次点击 `rect#start`，光标停在第 3 行第 6 列。[示例工作区配置](examples/demo/.vscode/settings.json)
+
+在本目录运行以下命令。宿主测试首次运行时默认下载 VS Code 1.105.1，并使用临时工作区和配置。已有同版本桌面应用时，可设置 `VSCODE_EXECUTABLE_PATH` 为可执行文件路径后复用本机安装。
+
+```sh
+npm test
+npm run test:host
+```
+
+纯测试覆盖嵌套、缺失 id、注释、CDATA、CRLF、多行标签、UTF-16 源码范围及错误恢复。宿主测试通过原生符号查询命令读取结果，并对比未保存缓冲区与磁盘文件。Explorer 中的实际标记和点击定位行为见上方截图。[解析器测试](test/parseOutline.test.ts) · [宿主测试](test/host/index.ts)
+
+本次在 macOS arm64 上使用 VS Code 1.105.1 运行。在干净配置中按 F5，预启动任务先编译，再打开示例工作区；点击矩形节点定位到第 3 行第 6 列。3 项解析器测试、5 组宿主检查全部通过。宿主用例在磁盘仍保留原始 SVG 时读到了新的节点名称，并在补全 XML 后读到了 `circle#restored`。从仓库根目录另行运行 Phase 1 的 `npm test`，54 项回归测试通过。
+
+## 本地安装包
+
+如需在日常使用的 VS Code 中运行，可用“扩展 → … → 从 VSIX 安装…”选择 `lab-svg-tools-0.1.0.vsix`，再打开示例文件夹。从本目录重新生成安装包的命令如下。
+
+```sh
+npm ci
+npx --yes --package=@vscode/vsce@3.6.2 -- vsce package --no-rewrite-relative-links --allow-missing-repository --skip-license
+```
