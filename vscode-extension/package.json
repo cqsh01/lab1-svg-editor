@@ -17,12 +17,17 @@
   ],
   "main": "./dist/src/extension.js",
   "scripts": {
-    "compile": "tsc -p ."
+    "compile": "tsc -p .",
+    "test": "npm run compile && node --test dist/test/parseOutline.test.js",
+    "vscode:prepublish": "npm run compile"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "1.90.0",
     "@vscode/test-electron": "2.5.2",
     "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "saxes": "6.0.0"
   }
 }
