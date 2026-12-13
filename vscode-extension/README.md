@@ -50,13 +50,13 @@
 
 ## Phase 1 复用评估
 
-对照本仓库的 `final`（`3144686`）检查了三个具体位置。扩展有独立的包和测试，可以随小组的目录安排迁移。
+以下链接指向 Phase 1 的 `final` 快照（`3144686`），便于核对解析、模型和遍历代码。扩展的运行依赖和测试都在本目录中。
 
 | Phase 1 模块 | 本次取舍与依据 |
 | --- | --- |
-| [SvgCodec](../src/infrastructure/SvgCodec.ts) | CLI 读入无 id 图形会生成 `rect1` 等 id，且解码后的图形对象缺少源码范围。Outline 要展示原文并点击定位，所以从当前编辑缓冲区解析 XML，保留真实偏移。 |
-| [Shape](../src/domain/Shape.ts) 和 [Group](../src/domain/Group.ts) | CLI 模型封装可编辑图形、样式和标识符。大纲只需读取层级，还要接受 CLI 图形集合之外的元素，例如 `path`。保留子节点按文档顺序组织的设计，扩展的节点只记录生成符号所需的信息。 |
-| [DocumentFormatter](../src/application/DocumentFormatter.ts) | 复用按 `children` 顺序递归访问的思路。CLI 的实现输出带缩进线条的字符串；大纲需要每个元素各自的范围和嵌套对象，因此转换逻辑放在 `SvgOutlineProvider` 中。 |
+| [SvgCodec](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/infrastructure/SvgCodec.ts) | CLI 读入无 id 图形会生成 `rect1` 等 id，且解码后的图形对象缺少源码范围。Outline 要展示原文并点击定位，所以从当前编辑缓冲区解析 XML，保留真实偏移。 |
+| [Shape](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/domain/Shape.ts) 和 [Group](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/domain/Group.ts) | CLI 模型封装可编辑图形、样式和标识符。大纲只需读取层级，还要接受 CLI 图形集合之外的元素，例如 `path`。保留子节点按文档顺序组织的设计，扩展的节点只记录生成符号所需的信息。 |
+| [DocumentFormatter](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/application/DocumentFormatter.ts) | 复用按 `children` 顺序递归访问的思路。CLI 的实现输出带缩进线条的字符串；大纲需要每个元素各自的范围和嵌套对象，因此转换逻辑放在 `SvgOutlineProvider` 中。 |
 
 ## 验证与 AI 协作记录
 
@@ -79,7 +79,7 @@ npm run test:host
 
 纯测试覆盖嵌套、缺失 id、注释、CDATA、CRLF、多行标签、UTF-16 源码范围及错误恢复。宿主测试通过原生符号查询命令读取结果，并对比未保存缓冲区与磁盘文件。Explorer 中的实际标记和点击定位行为见上方截图。[解析器测试](test/parseOutline.test.ts) · [宿主测试](test/host/index.ts)
 
-本次在 macOS arm64 上使用 VS Code 1.105.1 运行。在干净配置中按 F5，预启动任务先编译，再打开示例工作区；点击矩形节点定位到第 3 行第 6 列。3 项解析器测试、5 组宿主检查全部通过。宿主用例在磁盘仍保留原始 SVG 时读到了新的节点名称，并在补全 XML 后读到了 `circle#restored`。从仓库根目录另行运行 Phase 1 的 `npm test`，54 项回归测试通过。
+本次在 macOS arm64 上使用 VS Code 1.105.1 运行。在干净配置中按 F5，预启动任务先编译，再打开示例工作区；点击矩形节点定位到第 3 行第 6 列。3 项解析器测试、5 组宿主检查全部通过。宿主用例在磁盘仍保留原始 SVG 时读到了新的节点名称，并在补全 XML 后读到了 `circle#restored`。
 
 ## 本地安装包
 

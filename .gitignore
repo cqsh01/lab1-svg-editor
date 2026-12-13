@@ -4,7 +4,4 @@ coverage/
 .DS_Store
 ._*
 *.textClipping
-examples/output/
 *.tmp
-.svg-editor/
-*.tgz
