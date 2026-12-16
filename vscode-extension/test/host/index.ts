@@ -1,6 +1,7 @@
 import assert = require('node:assert/strict');
 import * as vscode from 'vscode';
 import { SvgDecorationProvider } from '../../src/SvgDecorationProvider';
+import { SvgOutlineProvider } from '../../src/SvgOutlineProvider';
 
 const originalSvg = [
   '<svg xmlns="http://www.w3.org/2000/svg">',
@@ -24,6 +25,25 @@ async function replaceBuffer(document: vscode.TextDocument, content: string): Pr
   const range = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
   edit.replace(document.uri, range, content);
   assert.ok(await vscode.workspace.applyEdit(edit), 'VS Code accepted the workspace edit');
+}
+
+function nestedSvg(depth: number): string {
+  return '<svg>' + '<g>'.repeat(depth) + '<rect id="deep"/><text/>' + '</g>'.repeat(depth) + '<path/></svg>';
+}
+
+function checkDeepOutline(document: vscode.TextDocument, roots: vscode.DocumentSymbol[], depth: number): void {
+  assert.deepEqual(roots.map(node => node.name), ['svg']);
+  let parent = roots[0]!;
+  assert.deepEqual(parent.children.map(node => node.name), ['g', 'path']);
+  for (let i = 0; i < depth; i++) {
+    const group = parent.children[0];
+    assert.equal(group?.name, 'g', `group ${i + 1}`);
+    parent = group;
+  }
+  assert.deepEqual(parent.children.map(node => node.name), ['rect#deep', 'text']);
+  const rect = parent.children[0]!;
+  assert.equal(document.getText(rect.range), '<rect id="deep"/>');
+  assert.equal(document.getText(rect.selectionRange), 'rect');
 }
 
 export async function run(): Promise<void> {
@@ -109,4 +129,13 @@ export async function run(): Promise<void> {
   await vscode.workspace.openTextDocument(txt);
   assert.deepEqual(await outline(txt), []);
   console.log('PASS native symbols: SVG-looking text in a .txt file gets no SVG outline');
+
+  await replaceBuffer(document, nestedSvg(500));
+  checkDeepOutline(document, await outline(svg), 500);
+  console.log('PASS native symbols: 500 nested groups, sibling order and deepest source ranges');
+
+  // Isolate the provider from VS Code's own symbol transport and tree rendering.
+  const deep = await vscode.workspace.openTextDocument({ content: nestedSvg(10_000) });
+  checkDeepOutline(deep, new SvgOutlineProvider().provideDocumentSymbols(deep), 10_000);
+  console.log('PASS provider: 10000 nested groups, sibling order and deepest source ranges');
 }
