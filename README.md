@@ -21,3 +21,5 @@ npm run compile
 - **A.3 分析与提交**　[实验说明](doc/README.md)包含注册与调用过程、设计模式、复用评估及验证记录。
 
 在 `vscode-extension/` 中执行 `npm test` 运行解析器测试，执行 `npm run test:host` 运行 VS Code 宿主测试。
+
+本地通用 SVG 扩展测试集存放在 `svg-datasets/` 目录中（已在 `.gitignore` 中排除，仅用于本地测试与演示，不会上传至远程仓库），数据来源与基线核验结果记录在[开发与 AI 协作日志](doc/development-log.md)中。

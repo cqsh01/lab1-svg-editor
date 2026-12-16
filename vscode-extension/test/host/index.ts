@@ -37,6 +37,20 @@ export async function run(): Promise<void> {
   await vscode.workspace.fs.writeFile(svg, originalBytes);
   await vscode.workspace.fs.writeFile(txt, originalBytes);
   await vscode.workspace.fs.createDirectory(directory);
+  const badgeCases = [
+    ['._example.svg', undefined],
+    ['._folder.svg', undefined],
+    ['._logo.SVG', undefined],
+    ['.hidden.svg', '[]'],
+    ['icon._backup.svg', '[]'],
+    ['._assets/icon.svg', '[]'],
+    ['ICON.SVG', '[]'],
+  ] as const;
+  await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder.uri, '._assets'));
+  for (const [name] of badgeCases) {
+    // Every case uses valid SVG to test the filename policy independently of file content.
+    await vscode.workspace.fs.writeFile(vscode.Uri.joinPath(folder.uri, name), originalBytes);
+  }
 
   const document = await vscode.workspace.openTextDocument(svg);
   await vscode.window.showTextDocument(document);
@@ -50,6 +64,10 @@ export async function run(): Promise<void> {
     assert.equal((await decorations.provideFileDecoration(svg))?.badge, '[]');
     assert.equal(await decorations.provideFileDecoration(txt), undefined);
     assert.equal(await decorations.provideFileDecoration(directory), undefined);
+    for (const [name, expectedBadge] of badgeCases) {
+      const uri = vscode.Uri.joinPath(folder.uri, name);
+      assert.equal((await decorations.provideFileDecoration(uri))?.badge, expectedBadge, name);
+    }
     assert.equal(await decorations.provideFileDecoration(vscode.Uri.joinPath(folder.uri, 'missing.svg')), undefined);
   } finally {
     decorations.dispose();

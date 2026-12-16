@@ -2,6 +2,8 @@
 
 在 Explorer 查看 SVG 文件标记，在原生 Outline 展开 SVG 元素并点击跳转到源码。示例工作区包含 `example.svg`、普通文件 `notes.txt` 和一个特意命名为 `folder.svg` 的目录。
 
+**文件名规则。** 为过滤 macOS 的 AppleDouble 元数据文件，扩展在所有平台跳过文件名以 `._` 开头的条目。即使 `._logo.svg` 的内容是合法 SVG，它也没有 `[]` 标记。该规则只影响文件标记，`.hidden.svg` 和 `._assets/icon.svg` 中的正常 SVG 仍会显示标记。
+
 ## 运行示例
 
 1. 安装桌面版 VS Code 1.90 或更高版本和 Node.js 22。在仓库根目录执行以下命令。
@@ -23,6 +25,8 @@
 
 ![扩展开发宿主中的文件列表，只有 example.svg 带方括号标记](docs/images/svg-badge.png)
 
+**前缀过滤复测。** 在临时配置中仅加载开发中的扩展，Explorer 同时列出 `._example.svg`、`._folder.svg` 和内容合法的 `._logo.svg`。三者都没有标记，`._assets/icon.svg` 与 `.hidden.svg` 保留标记。[查看对照截图](docs/images/svg-badge-appledouble.jpg)
+
 **大纲定位。** 示例将具名矩形放在第 3 行，另一层分组包含无 id 的文本元素。
 
 ![在 VS Code 原生大纲中点击 rect#start，编辑器定位到示例第 3 行](docs/images/svg-outline.png)
@@ -41,7 +45,7 @@
 
 | 宿主何时调用 | 插件返回什么 | 如何影响界面 |
 | --- | --- | --- |
-| Explorer 需要某个 URI 的文件装饰时，调用注册的 `FileDecorationProvider` | `SvgDecorationProvider` 先检查后缀，再通过 `workspace.fs.stat` 确认类型。文件返回带 `[]` 的 `FileDecoration`，其他情况返回 `undefined` | VS Code 把标记附加到该行。文件系统监听器在创建或删除时通知宿主重新查询。整个过程只读文件元信息。 |
+| Explorer 需要某个 URI 的文件装饰时，调用注册的 `FileDecorationProvider` | `SvgDecorationProvider` 检查最后一段文件名的前缀和后缀，再通过 `workspace.fs.stat` 确认类型。符合条件的文件返回带 `[]` 的 `FileDecoration`，其他情况返回 `undefined` | VS Code 把标记附加到该行。文件系统监听器在创建或删除时通知宿主重新查询。整个过程只读文件元信息。 |
 | VS Code 为匹配 SVG 文件名的文本请求符号时，调用注册的 `DocumentSymbolProvider` | `SvgOutlineProvider` 读取 `TextDocument.getText()`。解析器保留开始和结束偏移、原文中的标签名及可选 id，提供器据此生成嵌套的 `DocumentSymbol` | `children` 决定层级，`range` 覆盖整个元素，`selectionRange` 覆盖开始标签名，供宿主导航。XML 暂时不完整时返回空数组；下一次请求重新解析当前文本。 |
 
 **Decorator。** 这里的“装饰”体现为给已有文件行附加显示信息。经典 Decorator 通常与被包装的组件实现同一接口，持有组件并转发调用。本扩展实现的是宿主定义的提供器接口，持有变更通知器和监听器；文件行对象一直由 Explorer 管理，组合标记与行也发生在宿主。检查代码时可以沿着“注册提供器 → 查询 URI → 返回标记”这条调用链看出差别。[文件标记提供器](src/SvgDecorationProvider.ts)

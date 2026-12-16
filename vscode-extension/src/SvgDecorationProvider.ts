@@ -11,7 +11,11 @@ export class SvgDecorationProvider implements vscode.FileDecorationProvider, vsc
   }
 
   async provideFileDecoration(uri: vscode.Uri): Promise<vscode.FileDecoration | undefined> {
-    if (!uri.path.toLowerCase().endsWith('.svg')) return undefined;
+    const fileName = uri.path.slice(uri.path.lastIndexOf('/') + 1);
+    // Reserve the ._ prefix for macOS sidecars, even if the file contains valid SVG.
+    if (fileName.startsWith('._') || !fileName.toLowerCase().endsWith('.svg')) {
+      return undefined;
+    }
     try {
       const { type } = await vscode.workspace.fs.stat(uri);
       if (type & vscode.FileType.File) {

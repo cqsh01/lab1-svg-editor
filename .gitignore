@@ -5,3 +5,6 @@ coverage/
 ._*
 *.textClipping
 *.tmp
+
+# 本地下载的外部通用 SVG 测试集（仅本地验证与演示使用，不上传 Git 仓库）
+svg-datasets/
