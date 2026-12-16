@@ -2,7 +2,7 @@
 
 在 VS Code 资源管理器中给 SVG 文件添加 `[]` 标记，在原生大纲中按层级浏览 SVG 元素。点击节点可定位源码，编辑未保存的文本时大纲也会更新。
 
-[扩展工程](vscode-extension/) · [安装、运行与测试](vscode-extension/README.md) · [实验分析与过程记录](doc/README.md)
+[扩展工程](vscode-extension/) · [安装、运行与测试](vscode-extension/README.md) · [一分钟演示](doc/README.md#24-一分钟演示) · [异常与恢复截图](doc/README.md#23-未保存编辑与异常输入) · [实验报告](doc/README.md)
 
 ## 启动示例
 

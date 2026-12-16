@@ -22,7 +22,26 @@
 
 ### 2.3 未保存编辑与异常输入
 
-将矩形的 id 改为 `draft`，保存前就能看到 `rect#draft`。删去第 8 行闭合标签的最后一个 `>`，大纲暂时清空。撤销删除后，`rect#draft` 和 `text` 在同一窗口恢复。[实机操作记录](../vscode-extension/README.md#运行证据)
+在同一个 VS Code 1.105.1 开发宿主窗口中，将第 3 行的 `id="start"` 改成 `id="draft"`，保持未保存。大纲随即显示 [`rect#draft`](../vscode-extension/docs/images/svg-outline-draft.png)。对照下图中的第 8 行和左下角大纲，点击图片可查看原图。
+
+| 删除 `>` 后，XML 不完整 | 撤销删除后，XML 恢复完整 |
+| --- | --- |
+| [![第 8 行只剩 `</svg`，左下角大纲提示找不到符号](../vscode-extension/docs/images/svg-outline-incomplete.png)](../vscode-extension/docs/images/svg-outline-incomplete.png) | [![第 8 行恢复为 `</svg>`，左下角重新出现 rect#draft 与 text](../vscode-extension/docs/images/svg-outline-recovered.png)](../vscode-extension/docs/images/svg-outline-recovered.png) |
+| 左下角显示 `No symbols found in document 'example.svg'`。 | 大纲重新显示 `svg → g#flow → rect#draft` 和 `g#labels → text`。 |
+
+两张图的文件标签上都有未保存圆点。磁盘上的矩形仍叫 `start`，恢复的大纲显示的是 `draft`，说明插件读取了当前编辑内容。整个过程中没有保存文件或重启扩展。
+
+### 2.4 一分钟演示
+
+完成[安装与编译](../vscode-extension/README.md#运行示例)后，在 VS Code 中打开 `vscode-extension/`，按 **F5** 启动扩展。以下操作在新窗口中完成，演示时请关闭自动保存。
+
+| 步骤 | 操作 | 观察结果 |
+| --- | --- | --- |
+| 1. 文件标记 | 查看资源管理器中的三个条目。 | 只有 `example.svg` 有 `[]`。`notes.txt` 和目录 `folder.svg` 都没有标记。 |
+| 2. 大纲定位 | 打开 `example.svg`，展开左下角“大纲”，点击 `svg → g#flow → rect#start`。 | 光标跳到第 3 行第 6 列。展开 `g#labels`，无 id 的子节点显示为 `text`。 |
+| 3. 未保存编辑 | 选中第 3 行的 `start`，粘贴 `draft` 替换它，不要保存。 | 大纲更新为 `rect#draft`。 |
+| 4. 异常输入 | 只删除第 8 行 `</svg>` 最后的 `>`，等待大纲刷新。 | 大纲清空，编辑器仍可操作。 |
+| 5. 撤销与恢复 | 按一次 **⌘Z**，观察大纲后再按一次。Windows 和 Linux 使用 **Ctrl+Z**。 | 第一次恢复 `rect#draft` 和 `text`，第二次恢复 `rect#start`，未保存圆点消失。 |
 
 ## 3. 架构设计
 
@@ -83,7 +102,7 @@ Phase 1 的 `SvgCodec` 会为缺少 id 的图形分配标识符，图形模型�
 | --- | --- | --- |
 | [解析器测试](../vscode-extension/test/parseOutline.test.ts) · `npm test` | 3 项通过 | 元素层级、无 id 节点、源码偏移、残缺 XML 和后续恢复。 |
 | [宿主测试](../vscode-extension/test/host/index.ts) · `npm run test:host` | 7 组通过 | 原有 5 组覆盖文件标记、结构与定位、未保存编辑、错误恢复和文件类型。新增 500 层原生命令查询与 10,000 层提供器直接调用。 |
-| VS Code 1.105.1 实机演示 | 见第 2 节 | F5 启动、Explorer 实际标记、点击定位和编辑后的界面变化。 |
+| VS Code 1.105.1 实机演示 | [异常与恢复截图](#23-未保存编辑与异常输入) · [演示步骤](#24-一分钟演示) | 文件标记、点击定位、未保存编辑、XML 残缺与撤销恢复。 |
 | 本地通用 SVG 测试集基线（`svg-datasets/`，仅本地保留） | W3C SVG 1.1 `602/606`、`svgo` 夹具 `388/389`、Wikimedia 世界地图 `1/1`、Fluent UI 彩色稿 `12/12` | 覆盖千节点大图、渐变滤镜树、残缺输入与实体膨胀样本。[数据来源与基线结果](development-log.md#2026-12-13--通用-svg-测试集构建与基线边界摸底) |
 | 第二轮本地对照 | 1,021 份输入，修改前后输出差异 0 份 | 使用 VS Code 类型的测试替身，比对名称、类型、层级、顺序与源码偏移。两版均有 9 份输入返回空大纲。[深层复现与回归](development-log.md#第二轮迭代--深层-svg-大纲转换) |
 

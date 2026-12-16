@@ -17,7 +17,7 @@
 2. 在 VS Code 中用“文件 → 打开文件夹”打开 **`vscode-extension` 本身**。按 F5，选择“运行 SVG 扩展”。打开的扩展开发宿主会自动载入 `examples/demo`。
 3. 查看 Explorer 中的 `example.svg`。右侧有 `[]`，旁边的 `notes.txt` 和 `folder.svg` 的标记位为空。若本机隐藏了全部文件标记，可在设置中开启 `explorer.decorations.badges`。
 4. 打开 `example.svg`。示例工作区已为 `*.svg` 选择内置文本编辑器，这项设置只在该示例中生效。在其他工作区若 SVG 被关联到图片预览，可用“重新打开编辑器的方式… → 配置默认编辑器 → 文本编辑器”。展开侧栏的“大纲 / Outline”，点击 `svg → g#flow → rect#start`，编辑器跳到第 3 行。展开 `g#labels`，其下的无 id 元素显示为 `text`。
-5. 在编辑器里把 `id="start"` 改成 `id="finish"`，等待大纲显示 `rect#finish`。暂时删去 `</svg>` 的右尖括号，大纲会清空。补回后，同一窗口可继续导航。这两步可在未保存的缓冲区中完成。
+5. 保持未保存，将第 3 行的 `id="start"` 改为 `id="draft"`。大纲显示 `rect#draft` 后，删去第 8 行 `</svg>` 的右尖括号，再撤销删除。可按[一分钟演示](../doc/README.md#24-一分钟演示)逐步核对。
 
 ## 运行证据
 
@@ -31,13 +31,14 @@
 
 ![在 VS Code 原生大纲中点击 rect#start，编辑器定位到示例第 3 行](docs/images/svg-outline.png)
 
-**未保存编辑与异常输入。** 在同一扩展开发宿主对示例做了以下操作，最终撤销回到原始文件。
+**未保存编辑与异常输入。** 以下截图来自同一开发宿主窗口。可并排查看[异常与恢复对照](../doc/README.md#23-未保存编辑与异常输入)。
 
 | 编辑器操作 | 实际看到的大纲 |
 | --- | --- |
-| 将第 3 行 id 从 `start` 改为 `draft`，保留未保存状态 | 节点更新为 `rect#draft`，Explorer 提示有 1 个未保存文件 |
-| 删除第 8 行闭合标签 `</svg>` 的右尖括号 | Outline 提示 `No symbols found` |
-| 撤销一次修复 XML，再撤销一次还原 id | 首次撤销后 `rect#draft` 和无 id 的 `text` 重新出现，第二次撤销后显示 `rect#start`，未保存标记消失 |
+| 将第 3 行 id 从 `start` 改为 `draft`，不保存 | [大纲更新为 `rect#draft`](docs/images/svg-outline-draft.png)，文件标签出现未保存圆点。 |
+| 删除第 8 行闭合标签 `</svg>` 的右尖括号 | [大纲清空](docs/images/svg-outline-incomplete.png)，提示 `No symbols found`。 |
+| 撤销删除 | [大纲恢复](docs/images/svg-outline-recovered.png)，`rect#draft` 和无 id 的 `text` 重新出现。 |
+| 再撤销一次，还原 id | 大纲显示 `rect#start`，未保存圆点消失。 |
 
 ## 注册、调用与设计模式
 
