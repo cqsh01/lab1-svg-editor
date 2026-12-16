@@ -2,7 +2,7 @@
 
 [安装与启动](../vscode-extension/README.md) · [示例 SVG](../vscode-extension/examples/demo/example.svg) · [开发与 AI 协作日志](development-log.md)
 
-本文以插件 `0.1.0`（`f617ae5`）为基线。运行结果来自该版本的验证记录。后续迭代的复现过程与审查依据保存在开发日志中。
+本文以插件 `0.1.0`（`f617ae5`）为基线，记录文件误标与深层大纲两次修正。第 7 节区分基线样本结果和本轮回归结果。
 
 ## 1. 实验目标
 
@@ -33,11 +33,13 @@
 | [extension.ts](../vscode-extension/src/extension.ts) | 在扩展激活时创建并注册两个提供器，登记需要释放的资源。 |
 | [SvgDecorationProvider](../vscode-extension/src/SvgDecorationProvider.ts) | 按路径和文件类型返回标记，在文件创建或删除后通知宿主刷新。 |
 | [SvgOutlineParser](../vscode-extension/src/SvgOutlineParser.ts) | 读取 XML 事件，用栈建立元素树，保留标签、可选 id 和源码偏移。 |
-| [SvgOutlineProvider](../vscode-extension/src/SvgOutlineProvider.ts) | 从当前编辑器文本生成带行列范围的嵌套文档符号。 |
+| [SvgOutlineProvider](../vscode-extension/src/SvgOutlineProvider.ts) | 读取当前编辑器文本，用显式栈把元素树转换成带行列范围的嵌套文档符号。 |
 
 ### 3.2 PlantUML 架构图
 
-待实现稳定后补充图源和导出图，标明宿主调用、提供器注册和解析器依赖关系。
+![模块依赖图。入口创建两个提供器，只有大纲提供器依赖解析器，解析器只导入 saxes。](architecture.svg)
+
+箭头从使用方指向它导入的模块。实线连接扩展内部模块，虚线指向宿主 API 和 XML 库。绿色的解析器只处理文本和偏移量，可以脱离 VS Code 运行。[PlantUML 图源](architecture.puml) · [查看矢量图](architecture.svg)
 
 ### 3.3 依赖方向规则
 
@@ -45,7 +47,7 @@
 
 ### 3.4 变化点与扩展性
 
-文件筛选规则集中在文件装饰提供器中。XML 元素的提取与 VS Code 符号转换分开处理，方便分别验证树结构和导航位置。后续如调整模块边界，在本节说明触发变化的需求和方案取舍。
+两次修改验证了模块划分。过滤 `._` 文件只改动了文件装饰提供器的筛选逻辑。修正深层嵌套只改动了大纲提供器的遍历方法，解析器、注册入口和标记逻辑均可保持原样。两处虽然都使用栈，解析器保存的是等待闭合的标签，提供器保存的是尚未处理完的兄弟节点。两者各自维护遍历状态，无需为它们引入公共基类。
 
 ## 4. 设计模式与宿主调用机制（A.3）
 
@@ -61,6 +63,10 @@
 
 VS Code 调用 [`activate`](../vscode-extension/src/extension.ts) 后，扩展分别注册文件装饰提供器和文档符号提供器。Explorer 按 URI 查询标记，Outline 按当前文档请求符号。宿主负责绘制界面、响应点击和定位源码。
 
+![调用时序图。扩展注册两个提供器，宿主分别请求文件标记和文档符号，并根据返回的范围导航。](activation.svg)
+
+注册完成后，文件标记和大纲查询可以独立发生，图中只展示一种顺序。用户将 `start` 改成 `draft` 时，提供器从 `document.getText()` 读取未保存的文本，下一次请求即可返回 `rect#draft`。[PlantUML 图源](activation.puml) · [查看矢量图](activation.svg)
+
 ## 5. Phase 1 代码复用评估（A.3）
 
 Phase 1 的 `SvgCodec` 会为缺少 id 的图形分配标识符，图形模型也缺少源码范围。扩展单独保留原始标签、可选 id 和位置，沿用按子节点顺序遍历的思路，将 CLI 的字符串输出改为嵌套符号对象。[解析、模型和遍历的逐项对照](../vscode-extension/README.md#phase-1-复用评估)
@@ -71,25 +77,28 @@ Phase 1 的 `SvgCodec` 会为缺少 id 的图形分配标识符，图形模型�
 
 ## 7. 质量保证与测试结果
 
-下表记录 `0.1.0` 的验证结果。命令在 `vscode-extension/` 目录执行。
+自动化回归在 `vscode-extension/` 目录执行。实机截图和基线样本记录另列。
 
 | 检查方式 | 已记录结果 | 验证范围 |
 | --- | --- | --- |
 | [解析器测试](../vscode-extension/test/parseOutline.test.ts) · `npm test` | 3 项通过 | 元素层级、无 id 节点、源码偏移、残缺 XML 和后续恢复。 |
-| [宿主测试](../vscode-extension/test/host/index.ts) · `npm run test:host` | 5 组通过 | 直接调用文件装饰提供器，通过宿主命令查询大纲，检查未保存编辑、错误恢复及文件类型。 |
+| [宿主测试](../vscode-extension/test/host/index.ts) · `npm run test:host` | 7 组通过 | 原有 5 组覆盖文件标记、结构与定位、未保存编辑、错误恢复和文件类型。新增 500 层原生命令查询与 10,000 层提供器直接调用。 |
 | VS Code 1.105.1 实机演示 | 见第 2 节 | F5 启动、Explorer 实际标记、点击定位和编辑后的界面变化。 |
-| 本地通用 SVG 测试集（`svg-datasets/`，`.gitignore` 已排除不上传） | W3C SVG 1.1 `602/606`、`svgo` 夹具 `388/389`、Wikimedia 世界地图 `1/1`、Fluent UI 彩色稿 `12/12`，节点区间误差 `0` | 覆盖千节点大图、复杂渐变滤镜树、残缺输入与 `billion-laughs` 实体膨胀防御；数据来源与边界明细见[开发日志](development-log.md#2026-12-13--通用-svg-测试集构建与基线边界摸底)。 |
+| 本地通用 SVG 测试集基线（`svg-datasets/`，仅本地保留） | W3C SVG 1.1 `602/606`、`svgo` 夹具 `388/389`、Wikimedia 世界地图 `1/1`、Fluent UI 彩色稿 `12/12` | 覆盖千节点大图、渐变滤镜树、残缺输入与实体膨胀样本。[数据来源与基线结果](development-log.md#2026-12-13--通用-svg-测试集构建与基线边界摸底) |
+| 第二轮本地对照 | 1,021 份输入，修改前后输出差异 0 份 | 使用 VS Code 类型的测试替身，比对名称、类型、层级、顺序与源码偏移。两版均有 9 份输入返回空大纲。[深层复现与回归](development-log.md#第二轮迭代--深层-svg-大纲转换) |
 
 ## 8. 架构一致性自查
 
 ### 8.1 模块划分
 
-基线的 `src/` 包含第 3.1 节列出的四个文件。收尾时对照最终目录和架构图，记录新增、合并或改名的模块及原因。
+对照 [src 目录](../vscode-extension/src/) 与第 3 节的图，四个源文件分别对应入口、两个提供器和解析器。两轮修正均保留了四个模块。图中另两个节点 `vscode` 与 `saxes` 为外部依赖。
 
 ### 8.2 依赖方向
 
-基线源码中，`SvgOutlineProvider` 导入 `SvgOutlineParser`，解析器的唯一外部导入是 `saxes`。收尾时按第 3.3 节逐项复核实际导入，记录偏差及处理结果。
+逐项核对四个文件的七条 `import`。入口导入 `vscode` 和两个提供器。文件装饰提供器只导入 `vscode`，大纲提供器导入 `vscode` 和解析器。解析器只导入 `saxes`。两个提供器互不导入，解析器不依赖宿主，方向与图中七条箭头一致。在扩展目录执行 `git grep -n '^import' -- src` 可复核。
 
 ## 9. 已知局限与改进方向
 
-基线宿主测试通过单独创建的文件装饰提供器检查返回值。Explorer 是否实际取得注册的标记，还需结合第 2.1 节的界面证据判断。此外，通过本地通用 SVG 测试集摸底还确认了三处基线边界：引用内部 DTD `<!ENTITY>` 自定义实体的旧版 Illustrator / W3C 少量样本会清空大纲返回 `[]`；macOS 外置卷自动生成的 `._*.svg` 二进制元数据文件在未隐藏时会被识别为 `.svg` 普通文件；`SvgOutlineProvider.toSymbol` 仍使用递归转换。后续按复现和验收结果补充处理情况及剩余影响。
+- **深层大纲**　插件能生成 10,000 层分组的符号树。VS Code 1.105.1 在接收符号树时仍有递归。在本机的额外探测中，原生命令在 2,000 层返回完整结果，在 3,000 和 10,000 层未返回大纲。考虑到宿主可处理的深度因环境而异，插件保留完整符号树，不设固定截断深度。
+- **文件标记**　合法的 `._*.svg` 文件也会被跳过。宿主测试直接调用文件装饰提供器，实际注册效果需结合第 2.1 节的界面证据判断。
+- **内部实体**　少量文件引用 DTD 中自定义的 XML 实体时，大纲会清空。仅有 `DOCTYPE` 声明的文件仍可解析。

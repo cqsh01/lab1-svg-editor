@@ -60,7 +60,7 @@
 | --- | --- |
 | [SvgCodec](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/infrastructure/SvgCodec.ts) | CLI 读入无 id 图形会生成 `rect1` 等 id，且解码后的图形对象缺少源码范围。Outline 要展示原文并点击定位，所以从当前编辑缓冲区解析 XML，保留真实偏移。 |
 | [Shape](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/domain/Shape.ts) 和 [Group](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/domain/Group.ts) | CLI 模型封装可编辑图形、样式和标识符。大纲只需读取层级，还要接受 CLI 图形集合之外的元素，例如 `path`。保留子节点按文档顺序组织的设计，扩展的节点只记录生成符号所需的信息。 |
-| [DocumentFormatter](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/application/DocumentFormatter.ts) | 复用按 `children` 顺序递归访问的思路。CLI 的实现输出带缩进线条的字符串；大纲需要每个元素各自的范围和嵌套对象，因此转换逻辑放在 `SvgOutlineProvider` 中。 |
+| [DocumentFormatter](https://github.com/cqsh01/fudan-lab1-svg-editor/blob/3144686ef0498553854de0e76d2e3926b436ba1b/src/application/DocumentFormatter.ts) | 沿用按 `children` 顺序深度优先访问的思路。CLI 输出带缩进线条的字符串。大纲提供器用显式栈保留遍历进度，为每个元素生成带范围的嵌套符号。 |
 
 ## 验证与 AI 协作记录
 
@@ -83,7 +83,7 @@ npm run test:host
 
 纯测试覆盖嵌套、缺失 id、注释、CDATA、CRLF、多行标签、UTF-16 源码范围及错误恢复。宿主测试通过原生符号查询命令读取结果，并对比未保存缓冲区与磁盘文件。Explorer 中的实际标记和点击定位行为见上方截图。[解析器测试](test/parseOutline.test.ts) · [宿主测试](test/host/index.ts)
 
-本次在 macOS arm64 上使用 VS Code 1.105.1 运行。在干净配置中按 F5，预启动任务先编译，再打开示例工作区；点击矩形节点定位到第 3 行第 6 列。3 项解析器测试、5 组宿主检查全部通过。宿主用例在磁盘仍保留原始 SVG 时读到了新的节点名称，并在补全 XML 后读到了 `circle#restored`。
+在 macOS arm64 和 VS Code 1.105.1 上通过了 3 项解析器测试、7 组宿主检查。原生命令查询 500 层分组，验证注册到宿主后的结果。另在扩展宿主内直接向提供器请求 10,000 层分组，验证迭代转换、兄弟顺序和最深矩形的源码范围。极深的树仍可能超过 VS Code 自身的处理能力，详见[模块依赖图](../doc/architecture.svg)和[验证边界](../doc/README.md#9-已知局限与改进方向)。
 
 ## 本地安装包
 
